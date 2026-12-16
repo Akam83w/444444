@@ -24,20 +24,23 @@
 <section class="detail" id="detail" aria-live="polite">
 <div class="detail-top"><div><div class="eyebrow">صفحة المعلم</div><span class="muted" id="crumb">الموقع المحدد</span></div><button class="btn" id="back">← العودة إلى المعالم</button></div>
 <div class="detail-hero"><img id="detailImage" src="" alt=""><div class="detail-title"><h2 id="detailName"></h2><p id="detailSubtitle"></p></div></div>
-<div class="scan3d">
-<div class="scan-head"><div><b>التجول الافتراضي في جامع النوري</b><div class="scan-hint">تجربة تفاعلية من مصادر توثيقية: جولة بانورامية للموقع، ونموذج ثلاثي الأبعاد لقاعة الصلاة.</div></div><span class="pill">توثيق خارجي</span></div>
-<h3 style="margin:16px 0 8px">الجولة البانورامية التفاعلية</h3>
-<div class="scan-hint">اسحب بإصبعك لتغيير اتجاه الرؤية داخل المشاهد المتاحة.</div>
-<div style="position:relative;width:100%;height:0;padding-bottom:70%;margin-top:10px;border-radius:13px;overflow:hidden;background:#0b1412">
-<iframe title="جولة بانورامية افتراضية في جامع النوري — Mosul Heritage" src="https://mosul-heritage.com/tour-al-nuri-mosque-5" allow="fullscreen; gyroscope; accelerometer" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>
+<div class="scan3d" id="nouri-experience">
+<div class="scan-head"><div><b>جامع النوري — رحلة عبر الزمن</b><div class="scan-hint">اختر الحقبة لمشاهدة التوثيق الثلاثي الأبعاد. اسحب داخل النموذج للتدوير وقرّب لرؤية التفاصيل.</div></div><span class="pill">نسختان تاريخيتان</span></div>
+<div class="era-switch" style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0">
+<button type="button" class="btn" id="era-old" aria-pressed="false" onclick="setNouriEra('old')">الجامع القديم · قبل 2017</button>
+<button type="button" class="btn" id="era-new" aria-pressed="true" onclick="setNouriEra('new')">الجامع بعد إعادة الإعمار</button>
 </div>
-<div class="scan-hint" style="margin-top:8px">المصدر: Mosul Heritage — جولة افتراضية تعرض مشاهد للموقع الحالي وتسمح بتدوير اتجاه الكاميرا.</div>
-<h3 style="margin:20px 0 8px">قاعة الصلاة — نموذج ثلاثي الأبعاد</h3>
-<div class="scan-hint">نموذج رقمي موثق لقاعة الصلاة التاريخية؛ يمكنك تدويره وتقريبه من جميع الجهات. هذا نموذج إعادة بناء/توثيق وليس بثاً مباشراً للمبنى الحالي.</div>
+<div id="era-description" class="scan-hint">النسخة المعاد إعمارها — نموذج توثيقي ثلاثي الأبعاد للمجمع.</div>
 <div style="position:relative;width:100%;height:0;padding-bottom:70%;margin-top:10px;border-radius:13px;overflow:hidden;background:#0b1412">
-<iframe title="نموذج قاعة الصلاة في جامع النوري ثلاثي الأبعاد" src="https://sketchfab.com/models/c8d4c62154904bb9a24216aabe47bf00/embed?autostart=0&ui_theme=dark&dnt=1" allow="autoplay; fullscreen; xr-spatial-tracking" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>
+<iframe id="nouri-model" title="جامع النوري — نموذج ثلاثي الأبعاد" src="https://sketchfab.com/models/8d62d0c30fef46019b26476f55f7633f/embed?autostart=0&ui_theme=dark&dnt=1" allow="autoplay; fullscreen; xr-spatial-tracking" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>
 </div>
-<div class="scan-hint" style="margin-top:10px">مصادر إضافية: <a href="https://artsandculture.google.com/project/mosul?hl=ar" target="_blank" rel="noopener" style="color:#e4c47f">مشروع موصل الفن والحياة من Google Arts & Culture</a> · <a href="https://sketchfab.com/3d-models/prayer-hall-c8d4c62154904bb9a24216aabe47bf00" target="_blank" rel="noopener" style="color:#e4c47f">فتح نموذج قاعة الصلاة الأصلي</a> · <a href="https://mosul-heritage.com/tour-al-nuri-mosque-5" target="_blank" rel="noopener" style="color:#e4c47f">فتح الجولة البانورامية بموقعها</a>.</div>
+<h3 style="margin:18px 0 8px">الجولة البانورامية للموقع الحالي</h3>
+<div class="scan-hint">اسحب بإصبعك لتغيير اتجاه الرؤية في المشاهد المتاحة. هذه جولة بانورامية وليست حركة مشي حرة.</div>
+<div style="position:relative;width:100%;height:0;padding-bottom:70%;margin-top:10px;border-radius:13px;overflow:hidden;background:#0b1412">
+<iframe title="جولة بانورامية في جامع النوري" src="https://mosul-heritage.com/tour-al-nuri-mosque-5" allow="fullscreen; gyroscope; accelerometer" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>
+</div>
+<div class="scan-hint" style="margin-top:10px">المصادر: <a href="https://sketchfab.com/3d-models/al-nouri-mosque-complex-hq-8d62d0c30fef46019b26476f55f7633f" target="_blank" rel="noopener" style="color:#e4c47f">نموذج المجمع المعاد إعمارُه</a> · <a href="https://sketchfab.com/3d-models/al-nouri-complex-before-2017-72b67e11915e4e769f2035c3b11dccee" target="_blank" rel="noopener" style="color:#e4c47f">نموذج ما قبل 2017</a> · <a href="https://mosul-heritage.com/tour-al-nuri-mosque-5" target="_blank" rel="noopener" style="color:#e4c47f">الجولة البانورامية</a>.</div>
+<div class="scan-hint" style="margin-top:8px">ملاحظة: النماذج تفاعلية قابلة للدوران والتقريب. التجول الحر بالمشي داخل المبنى يحتاج ملفاً داخلياً هندسياً كاملاً (GLB/GLTF) وبيانات حركة؛ لم نسمّه متاحاً قبل توفره.</div>
 </div>
 <div class="detail-grid"><div class="panel"><h3>نبذة عن الموقع</h3><p id="detailDescription" class="muted"></p><div class="facts"><div class="fact"><small>المحافظة</small><b id="detailGovernorate"></b></div><div class="fact"><small>نوع الموقع</small><b id="detailType"></b></div><div class="fact"><small>تاريخ الصورة المرجعية</small><b id="detailPhotoDate"></b></div><div class="fact"><small>حالة التوثيق</small><b>صورة فوتوغرافية مرجعية</b></div></div><div class="notice" id="detailNotice">هذه صورة فوتوغرافية مرجعية وليست بثاً مباشراً. تاريخ الصورة موضح أدناه. لم ننشئ نموذجاً ثلاثي الأبعاد لهذا الموقع بعد.</div><p class="source" id="detailCredit"></p></div>
 <aside class="panel"><h3>الموقع الجغرافي</h3><p class="muted" id="detailLocation"></p><iframe class="map" id="mapFrame" title="خريطة موقع المعلم" loading="lazy"></iframe><p><a id="mapLink" target="_blank" rel="noopener">افتح الموقع على خريطة OpenStreetMap ↗</a></p></aside></div>
@@ -62,5 +65,23 @@ document.querySelectorAll(".place").forEach(b=>b.addEventListener("click",()=>op
 document.getElementById("back").addEventListener("click",()=>{detail.classList.remove("active");history.replaceState(null,"",location.pathname+"#explore");document.getElementById("explore").scrollIntoView({behavior:"smooth"})});
 document.getElementById("search").addEventListener("input",e=>{const q=e.target.value.trim().toLowerCase();document.querySelectorAll(".place").forEach(p=>p.classList.toggle("hidden",!p.innerText.toLowerCase().includes(q)))});
 const hash=location.hash.slice(1);if(sites[hash])openSite(hash);
+</script>
+<script>
+function setNouriEra(era){
+ const frame=document.getElementById('nouri-model');
+ const desc=document.getElementById('era-description');
+ const old=document.getElementById('era-old');
+ const newer=document.getElementById('era-new');
+ if(!frame||!desc||!old||!newer)return;
+ if(era==='old'){
+  frame.src='https://sketchfab.com/models/72b67e11915e4e769f2035c3b11dccee/embed?autostart=0&ui_theme=dark&dnt=1';
+  desc.textContent='الجامع التاريخي قبل 2017 — نموذج توثيقي للهيئة القديمة والمنارة الحدباء.';
+  old.setAttribute('aria-pressed','true');newer.setAttribute('aria-pressed','false');
+ }else{
+  frame.src='https://sketchfab.com/models/8d62d0c30fef46019b26476f55f7633f/embed?autostart=0&ui_theme=dark&dnt=1';
+  desc.textContent='النسخة المعاد إعمارها — نموذج توثيقي ثلاثي الأبعاد للمجمع.';
+  old.setAttribute('aria-pressed','false');newer.setAttribute('aria-pressed','true');
+ }
+}
 </script>
 </body></html>
