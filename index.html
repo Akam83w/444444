@@ -25,7 +25,7 @@
 <div class="detail-top"><div><div class="eyebrow">صفحة المعلم</div><span class="muted" id="crumb">الموقع المحدد</span></div><button class="btn" id="back">← العودة إلى المعالم</button></div>
 <div class="detail-hero"><img id="detailImage" src="" alt=""><div class="detail-title"><h2 id="detailName"></h2><p id="detailSubtitle"></p></div></div>
 <div class="scan3d" id="nouri-experience">
-<div class="scan-head"><div><b>جامع النوري — رحلة عبر الزمن</b><div class="scan-hint">اختر الحقبة لمشاهدة التوثيق الثلاثي الأبعاد. اسحب داخل النموذج للتدوير وقرّب لرؤية التفاصيل.</div></div><span class="pill">نسختان تاريخيتان</span></div>
+<div class="scan-head"><div><b>جامع النوري — رحلة عبر الزمن</b><div class="scan-hint">اختر الحقبة لعرض النموذج ثلاثي الأبعاد. يمكنك تدويره وتقريبه فقط؛ المشي داخل المبنى غير متاح حالياً.</div></div><span class="pill">عارض نماذج 3D</span></div>
 <div class="era-switch" style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0">
 <button type="button" class="btn" id="era-old" aria-pressed="false" onclick="setNouriEra('old')">الجامع القديم · قبل 2017</button>
 <button type="button" class="btn" id="era-new" aria-pressed="true" onclick="setNouriEra('new')">الجامع بعد إعادة الإعمار</button>
@@ -34,13 +34,8 @@
 <div style="position:relative;width:100%;height:0;padding-bottom:70%;margin-top:10px;border-radius:13px;overflow:hidden;background:#0b1412">
 <iframe id="nouri-model" title="جامع النوري — نموذج ثلاثي الأبعاد" src="https://sketchfab.com/models/8d62d0c30fef46019b26476f55f7633f/embed?autostart=0&ui_theme=dark&dnt=1" allow="autoplay; fullscreen; xr-spatial-tracking" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>
 </div>
-<h3 style="margin:18px 0 8px">الجولة البانورامية للموقع الحالي</h3>
-<div class="scan-hint">موقع الجولة يمنع التضمين داخل مواقع أخرى، لذلك افتحها مباشرة في صفحة مستقلة:</div>
-<div style="margin-top:12px">
-<a class="btn primary" href="https://mosul-heritage.com/tour-al-nuri-mosque-5" target="_blank" rel="noopener noreferrer">افتح الجولة البانورامية في نافذة جديدة ↗</a>
-</div>
-<div class="scan-hint" style="margin-top:10px">المصادر: <a href="https://sketchfab.com/3d-models/al-nouri-mosque-complex-hq-8d62d0c30fef46019b26476f55f7633f" target="_blank" rel="noopener" style="color:#e4c47f">نموذج المجمع المعاد إعمارُه</a> · <a href="https://sketchfab.com/3d-models/al-nouri-complex-before-2017-72b67e11915e4e769f2035c3b11dccee" target="_blank" rel="noopener" style="color:#e4c47f">نموذج ما قبل 2017</a> · <a href="https://mosul-heritage.com/tour-al-nuri-mosque-5" target="_blank" rel="noopener" style="color:#e4c47f">الجولة البانورامية</a>.</div>
-<div class="scan-hint" style="margin-top:8px">ملاحظة: النماذج تفاعلية قابلة للدوران والتقريب. التجول الحر بالمشي داخل المبنى يحتاج ملفاً داخلياً هندسياً كاملاً (GLB/GLTF) وبيانات حركة؛ لم نسمّه متاحاً قبل توفره.</div>
+<div class="notice" style="margin-top:18px">تنبيه واضح: هذا عارض نموذج ثلاثي الأبعاد للدوران والتقريب فقط. لا يدعم المشي أو التجول الحر داخل الجامع حالياً. لن نعرض رابطاً خارجياً على أنه ميزة تجوال.</div>
+<div class="scan-hint" style="margin-top:10px">مصادر النماذج: <a href="https://sketchfab.com/3d-models/al-nouri-mosque-complex-hq-8d62d0c30fef46019b26476f55f7633f" target="_blank" rel="noopener" style="color:#e4c47f">المجمع بعد إعادة الإعمار</a> · <a href="https://sketchfab.com/3d-models/al-nouri-complex-before-2017-72b67e11915e4e769f2035c3b11dccee" target="_blank" rel="noopener" style="color:#e4c47f">المجمع قبل 2017</a>.</div>
 </div>
 <div class="detail-grid"><div class="panel"><h3>نبذة عن الموقع</h3><p id="detailDescription" class="muted"></p><div class="facts"><div class="fact"><small>المحافظة</small><b id="detailGovernorate"></b></div><div class="fact"><small>نوع الموقع</small><b id="detailType"></b></div><div class="fact"><small>تاريخ الصورة المرجعية</small><b id="detailPhotoDate"></b></div><div class="fact"><small>حالة التوثيق</small><b>صورة فوتوغرافية مرجعية</b></div></div><div class="notice" id="detailNotice">هذه صورة فوتوغرافية مرجعية وليست بثاً مباشراً. تاريخ الصورة موضح أدناه. لم ننشئ نموذجاً ثلاثي الأبعاد لهذا الموقع بعد.</div><p class="source" id="detailCredit"></p></div>
 <aside class="panel"><h3>الموقع الجغرافي</h3><p class="muted" id="detailLocation"></p><iframe class="map" id="mapFrame" title="خريطة موقع المعلم" loading="lazy"></iframe><p><a id="mapLink" target="_blank" rel="noopener">افتح الموقع على خريطة OpenStreetMap ↗</a></p></aside></div>
