@@ -25,10 +25,11 @@
 <div class="detail-top"><div><div class="eyebrow">صفحة المعلم</div><span class="muted" id="crumb">الموقع المحدد</span></div><button class="btn" id="back">← العودة إلى المعالم</button></div>
 <div class="detail-hero"><img id="detailImage" src="" alt=""><div class="detail-title"><h2 id="detailName"></h2><p id="detailSubtitle"></p></div></div>
 <div class="scan3d" id="nouri-experience">
-<div class="scan-head"><div><b>جامع النوري — رحلة عبر الزمن</b><div class="scan-hint">اختر الحقبة لعرض النموذج ثلاثي الأبعاد. يمكنك تدويره وتقريبه فقط؛ المشي داخل المبنى غير متاح حالياً.</div></div><span class="pill">عارض نماذج 3D</span></div>
+<div class="scan-head"><div><b>جامع النوري — رحلة عبر الزمن</b><div class="scan-hint">اختر نموذج المجمع للدوران، أو اختر قاعة الصلاة لتجربة منظور الشخص الأول داخل النموذج ثلاثي الأبعاد.</div></div><span class="pill">3 أوضاع عرض</span></div>
 <div class="era-switch" style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0">
 <button type="button" class="btn" id="era-old" aria-pressed="false" onclick="setNouriEra('old')">الجامع القديم · قبل 2017</button>
 <button type="button" class="btn" id="era-new" aria-pressed="true" onclick="setNouriEra('new')">الجامع بعد إعادة الإعمار</button>
+<button type="button" class="btn primary" id="era-walk" aria-pressed="false" onclick="setNouriEra('walk')">تجوال داخل قاعة الصلاة القديمة</button>
 </div>
 <div id="era-description" class="scan-hint">النسخة المعاد إعمارها — نموذج توثيقي ثلاثي الأبعاد للمجمع.</div>
 <div style="position:relative;width:100%;height:0;padding-bottom:70%;margin-top:10px;border-radius:13px;overflow:hidden;background:#0b1412">
@@ -67,15 +68,20 @@ function setNouriEra(era){
  const desc=document.getElementById('era-description');
  const old=document.getElementById('era-old');
  const newer=document.getElementById('era-new');
- if(!frame||!desc||!old||!newer)return;
+ const walk=document.getElementById('era-walk');
+ if(!frame||!desc||!old||!newer||!walk)return;
+ old.setAttribute('aria-pressed',String(era==='old'));
+ newer.setAttribute('aria-pressed',String(era==='new'));
+ walk.setAttribute('aria-pressed',String(era==='walk'));
  if(era==='old'){
-  frame.src='https://sketchfab.com/models/72b67e11915e4e769f2035c3b11dccee/embed?autostart=0&ui_theme=dark&dnt=1';
-  desc.textContent='الجامع التاريخي قبل 2017 — نموذج توثيقي للهيئة القديمة والمنارة الحدباء.';
-  old.setAttribute('aria-pressed','true');newer.setAttribute('aria-pressed','false');
+  frame.src='https://sketchfab.com/models/72b67e11915e4e769f2035c3b11dccee/embed?autostart=1&ui_theme=dark&ui_settings=1&ui_controls=1&dnt=1';
+  desc.textContent='المجمع التاريخي قبل 2017 — نموذج ثلاثي الأبعاد للهيئة القديمة.';
+ }else if(era==='walk'){
+  frame.src='https://sketchfab.com/models/c8d4c62154904bb9a24216aabe47bf00/embed?autostart=1&ui_theme=dark&ui_settings=1&ui_controls=1&dnt=1';
+  desc.textContent='قاعة الصلاة قبل 2017 — نموذج مستقل موثق ضمن مواد مسابقة إعادة إعمار جامع النوري. افتح إعدادات العارض واختر Navigation ثم First Person لبدء الحركة داخل النموذج.';
  }else{
-  frame.src='https://sketchfab.com/models/8d62d0c30fef46019b26476f55f7633f/embed?autostart=0&ui_theme=dark&dnt=1';
-  desc.textContent='النسخة المعاد إعمارها — نموذج توثيقي ثلاثي الأبعاد للمجمع.';
-  old.setAttribute('aria-pressed','false');newer.setAttribute('aria-pressed','true');
+  frame.src='https://sketchfab.com/models/8d62d0c30fef46019b26476f55f7633f/embed?autostart=1&ui_theme=dark&ui_settings=1&ui_controls=1&dnt=1';
+  desc.textContent='المجمع بعد إعادة الإعمار — نموذج توثيقي ثلاثي الأبعاد.';
  }
 }
 </script>
