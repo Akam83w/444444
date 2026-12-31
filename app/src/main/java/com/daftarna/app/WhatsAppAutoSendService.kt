@@ -21,6 +21,13 @@ class WhatsAppAutoSendService : AccessibilityService() {
         if (pkg != "com.whatsapp" && pkg != "com.whatsapp.w4b") return
         val prefs = getSharedPreferences("whatsapp_auto", MODE_PRIVATE)
         if (!prefs.getBoolean("pending_send", false)) return
+        val trialStartedAt = getSharedPreferences("subscription", MODE_PRIVATE).getLong("trial_started_at", 0L)
+        val trialActive = trialStartedAt > 0L && System.currentTimeMillis() < trialStartedAt + 7L * 24L * 60L * 60L * 1000L
+        val premiumActive = getSharedPreferences("subscription", MODE_PRIVATE).getBoolean("premium_active", false)
+        if (!trialActive && !premiumActive) {
+            prefs.edit().putBoolean("pending_send", false).apply()
+            return
+        }
         val marker = prefs.getString("pending_message_marker", "إجمالي دينك الحالي") ?: return
         val root = rootInActiveWindow ?: return
         if (!containsText(root, marker)) return
