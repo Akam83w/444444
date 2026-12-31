@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -135,6 +137,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
     var screen by remember { mutableStateOf("list") }
     var selectedId by remember { mutableLongStateOf(0L) }
     var search by remember { mutableStateOf("") }
+    val searchFocusRequester = remember { FocusRequester() }
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
@@ -252,17 +255,34 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                         }
                     }
                     TextButton(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("إعدادات تفعيل الإرسال التلقائي لواتساب") }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("ملخص المحل", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                            Text("إجمالي الديون المستحقة", color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium)
+                            Text(money(customers.sumOf { it.balance }), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { searchFocusRequester.requestFocus() }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Default.Search, contentDescription = null)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("بحث عن زبون")
+                                }
+                                Button(onClick = { name = ""; phone = ""; amount = ""; goods = ""; error = ""; returnToDetail = false; screen = "new" }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Default.Add, contentDescription = null)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("إضافة معاملة")
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(search, { search = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("ابحث عن اسم الزبون…") }, leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(14.dp))
+                        OutlinedTextField(search, { search = it }, Modifier.weight(1f).focusRequester(searchFocusRequester), singleLine = true, placeholder = { Text("ابحث عن اسم الزبون…") }, leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(14.dp))
                         IconButton(onClick = { startVoice("search") }) { Icon(Icons.Default.Mic, contentDescription = "البحث بالصوت") }
                         IconButton(onClick = { startVoice("command") }) { Icon(Icons.Default.RecordVoiceOver, contentDescription = "أوامر صوتية") }
                     }
                     Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("الزبائن (" + customers.size + ")", fontWeight = FontWeight.Bold)
-                        Text("إجمالي الديون: " + money(customers.sumOf { it.balance }), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                    }
+                    Text("الزبائن (" + customers.size + ")", fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     if (filtered.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (customers.isEmpty()) "ماكو زبائن بعد. اضغط + لتسجيل أول دين." else "ماكو اسم مطابق للبحث.") }
                     else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 90.dp)) {
@@ -374,7 +394,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                                 val statementRows = chronological.map { entry ->
                                     runningBalance += if (entry.type == "DEBT") entry.amount else -entry.amount
                                     entry to runningBalance
-                                }
+                                }.asReversed()
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text("كشف الحساب", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                                     Text("الرصيد: " + money(selected.balance), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
@@ -414,7 +434,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                                         }
                                     }
                                 }
-                                if (statementRows.isNotEmpty() && statementRows.last().second != selected.balance) {
+                                if (statementRows.isNotEmpty() && statementRows.first().second != selected.balance) {
                                     Text("تنبيه: يوجد اختلاف بين مجموع الحركات والرصيد الحالي. راجع سجل الحركات.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
@@ -428,6 +448,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                             }
                             else -> {
                                 val shownEntries = entries.filter { if (detailSection == "debts") it.type == "DEBT" else it.type == "PAYMENT" }
+                                    .sortedWith(compareByDescending<LedgerEntry> { it.createdAt }.thenByDescending { it.id })
                                 Text(if (detailSection == "debts") "سجل الديون" else "سجل الدفعات", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                                 Spacer(Modifier.height(6.dp))
                                 if (shownEntries.isEmpty()) Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Text(if (detailSection == "debts") "لا توجد ديون مسجلة." else "لا توجد دفعات مسجلة.") }
