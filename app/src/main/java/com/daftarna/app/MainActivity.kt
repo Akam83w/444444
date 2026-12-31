@@ -190,7 +190,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                             dao.insertEntry(LedgerEntry(customerId = id, amount = a, type = "DEBT", note = goods.trim()))
                             val oldBalance = existing?.let { customers.firstOrNull { c -> c.id == it.id }?.balance ?: 0L } ?: 0L
                             val newBalance = oldBalance + a
-                            val debtMessage = "عزيزي ${n}، تم تسجيل مشتريات جديدة على حسابك.\\n\\nتفاصيل المشتريات: ${if (goods.isBlank()) "لم تُسجل تفاصيل الأصناف" else goods.trim()}\\nقيمة المشتريات الجديدة: ${money(a)}\\nدينك السابق: ${money(oldBalance)}\\nإجمالي دينك الحالي: ${money(newBalance)}\\nالتاريخ والوقت: ${dateTime(System.currentTimeMillis())}\\n\\nيرجى الاحتفاظ بهذه الرسالة ومراجعة الحساب إذا لاحظت أي اختلاف. شكراً لثقتك بنا."
+                            val debtMessage = "عزيزي ${n}، تم تسجيل مشتريات جديدة على حسابك.\n\nتفاصيل المشتريات: ${if (goods.isBlank()) "لم تُسجل تفاصيل الأصناف" else goods.trim()}\nقيمة المشتريات الجديدة: ${money(a)}\nدينك السابق: ${money(oldBalance)}\nإجمالي دينك الحالي: ${money(newBalance)}\nالتاريخ والوقت: ${dateTime(System.currentTimeMillis())}\n\nيرجى الاحتفاظ بهذه الرسالة ومراجعة الحساب إذا لاحظت أي اختلاف. شكراً لثقتك بنا."
                             if (phone.isNotBlank() || existing?.phone?.isNotBlank() == true) {
                                 val targetPhone = phone.ifBlank { existing?.phone.orEmpty() }
                                 openWhatsApp(context, targetPhone, debtMessage)
@@ -220,7 +220,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                                 } else {
                                     val debtTotal = entries.filter { it.type == "DEBT" }.sumOf { it.amount }
                                     val paidTotal = entries.filter { it.type == "PAYMENT" }.sumOf { it.amount }
-                                    val message = "عزيزي ${selected.name}، نرسل لك كشفاً مختصراً بحسابك لدى المحل.\\n\\nمجموع الدين: ${money(debtTotal)}\\nمجموع الواصل: ${money(paidTotal)}\\nالمتبقي عليك: ${money(selected.balance)}\\nتاريخ الكشف: ${dateTime(System.currentTimeMillis())}\\n\\nيرجى مراجعة الحساب وإبلاغنا إذا كان لديك أي اختلاف. شكراً لثقتك بنا."
+                                    val message = "عزيزي ${selected.name}، نرسل لك كشفاً مختصراً بحسابك لدى المحل.\n\nمجموع الدين: ${money(debtTotal)}\nمجموع الواصل: ${money(paidTotal)}\nالمتبقي عليك: ${money(selected.balance)}\nتاريخ الكشف: ${dateTime(System.currentTimeMillis())}\n\nيرجى مراجعة الحساب وإبلاغنا إذا كان لديك أي اختلاف. شكراً لثقتك بنا."
                                     openWhatsApp(context, selected.phone, message)
                                 }
                             }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("تذكير واتساب") }
