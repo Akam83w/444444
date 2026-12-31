@@ -1,6 +1,9 @@
 package com.daftarna.app
 
 import android.os.Bundle
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
@@ -20,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.room.*
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -38,7 +42,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Entity(tableName = "customers", indices = [Index(value = ["name"], unique = true)])
-data class Customer(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val createdAt: Long = System.currentTimeMillis(), val notes: String = "")
+data class Customer(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val createdAt: Long = System.currentTimeMillis(), val notes: String = "", val phone: String = "")
 
 @Entity(tableName = "entries", foreignKeys = [ForeignKey(entity = Customer::class, parentColumns = ["id"], childColumns = ["customerId"], onDelete = ForeignKey.CASCADE)], indices = [Index("customerId"), Index("createdAt")])
 data class LedgerEntry(@PrimaryKey(autoGenerate = true) val id: Long = 0, val customerId: Long, val amount: Long, val type: String, val note: String = "", val createdAt: Long = System.currentTimeMillis())
@@ -58,24 +62,37 @@ interface LedgerDao {
     @Insert suspend fun insertCustomer(customer: Customer): Long
     @Insert suspend fun insertEntry(entry: LedgerEntry)
     @Query("UPDATE customers SET notes = :notes WHERE id = :customerId") suspend fun updateCustomerNotes(customerId: Long, notes: String)
+    @Query("UPDATE customers SET phone = :phone WHERE id = :customerId") suspend fun updateCustomerPhone(customerId: Long, phone: String)
     @Query("SELECT * FROM entries WHERE customerId = :customerId ORDER BY createdAt DESC")
     fun observeEntries(customerId: Long): kotlinx.coroutines.flow.Flow<List<LedgerEntry>>
 }
 
-@Database(entities = [Customer::class, LedgerEntry::class], version = 2, exportSchema = false)
+@Database(entities = [Customer::class, LedgerEntry::class], version = 3, exportSchema = false)
 abstract class DaftarnaDatabase : RoomDatabase() {
     abstract fun dao(): LedgerDao
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) { override fun migrate(db: SupportSQLiteDatabase) { db.execSQL("ALTER TABLE customers ADD COLUMN notes TEXT NOT NULL DEFAULT ''") } }
+        private val MIGRATION_2_3 = object : Migration(2, 3) { override fun migrate(db: SupportSQLiteDatabase) { db.execSQL("ALTER TABLE customers ADD COLUMN phone TEXT NOT NULL DEFAULT ''") } }
         @Volatile private var INSTANCE: DaftarnaDatabase? = null
         fun get(context: android.content.Context): DaftarnaDatabase = INSTANCE ?: synchronized(this) {
-            INSTANCE ?: Room.databaseBuilder(context.applicationContext, DaftarnaDatabase::class.java, "daftarna.db").addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+            INSTANCE ?: Room.databaseBuilder(context.applicationContext, DaftarnaDatabase::class.java, "daftarna.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
         }
     }
 }
 
 private val iqLocale = Locale("ar", "IQ")
 private fun money(v: Long) = NumberFormat.getIntegerInstance(iqLocale).format(v) + " د.ع"
+private fun whatsappPhone(raw: String): String = raw.filter(Char::isDigit).let { digits -> when {
+    digits.startsWith("964") -> digits
+    digits.startsWith("0") -> "964" + digits.drop(1)
+    else -> digits
+} }
+private fun openWhatsApp(context: Context, rawPhone: String, message: String): Boolean {
+    val phone = whatsappPhone(rawPhone)
+    if (phone.length < 10) return false
+    val uri = Uri.parse("https://wa.me/$phone?text=" + Uri.encode(message))
+    return try { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Exception) { false }
+}
 private fun dateTime(v: Long): String {
     val f = SimpleDateFormat("yyyy/MM/dd - hh:mm a", iqLocale)
     f.timeZone = TimeZone.getTimeZone("Asia/Baghdad")
@@ -87,11 +104,13 @@ private fun dateTime(v: Long): String {
 fun DaftarnaApp(db: DaftarnaDatabase) {
     val dao = db.dao()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val customers by dao.observeCustomers().collectAsState(initial = emptyList())
     var screen by remember { mutableStateOf("list") }
     var selectedId by remember { mutableLongStateOf(0L) }
     var search by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var goods by remember { mutableStateOf("") }
     var pay by remember { mutableStateOf("") }
@@ -113,7 +132,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                     navigationIcon = { if (screen != "list") IconButton(onClick = { screen = if (screen == "new" && returnToDetail) "detail" else "list" }) { Icon(Icons.Default.ArrowBack, contentDescription = "رجوع") } }
                 )
             },
-            floatingActionButton = { if (screen == "list") FloatingActionButton(onClick = { name = ""; amount = ""; goods = ""; error = ""; returnToDetail = false; screen = "new" }) { Icon(Icons.Default.Add, contentDescription = "إضافة دين") } }
+            floatingActionButton = { if (screen == "list") FloatingActionButton(onClick = { name = ""; phone = ""; amount = ""; goods = ""; error = ""; returnToDetail = false; screen = "new" }) { Icon(Icons.Default.Add, contentDescription = "إضافة دين") } }
         ) { pad ->
             when (screen) {
                 "list" -> Column(Modifier.fillMaxSize().padding(pad).padding(16.dp)) {
@@ -143,6 +162,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                     Text("اكتب اسم الزبون والمبلغ. التاريخ والوقت ينحفظن تلقائياً.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(name, { name = it; error = "" }, Modifier.fillMaxWidth(), label = { Text("اسم الزبون *") }, placeholder = { Text("مثلاً: محمد أو أبو علي") }, singleLine = true)
                     customers.filter { name.isNotBlank() && it.name.contains(name, true) }.take(4).forEach { c -> TextButton(onClick = { name = c.name }) { Text("اختيار: " + c.name) } }
+                    OutlinedTextField(phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }; error = "" }, Modifier.fillMaxWidth(), label = { Text("رقم واتساب الزبون (اختياري)") }, placeholder = { Text("07xxxxxxxxx") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
                     OutlinedTextField(amount, { amount = it.filter(Char::isDigit); error = "" }, Modifier.fillMaxWidth(), label = { Text("المبلغ بالدينار العراقي *") }, placeholder = { Text("مثلاً: 5000") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     OutlinedTextField(goods, { goods = it }, Modifier.fillMaxWidth(), label = { Text("الأغراض (اختياري)") }, placeholder = { Text("حليب، شاي، سكر…") }, minLines = 2)
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -153,7 +173,8 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                         else if (a == null || a <= 0) error = "اكتب مبلغاً صحيحاً أكبر من صفر."
                         else scope.launch {
                             val existing = dao.findByName(n)
-                            val id = existing?.id ?: dao.insertCustomer(Customer(name = n))
+                            val id = existing?.id ?: dao.insertCustomer(Customer(name = n, phone = phone.trim()))
+                            if (existing != null && phone.isNotBlank()) dao.updateCustomerPhone(id, phone.trim())
                             dao.insertEntry(LedgerEntry(customerId = id, amount = a, type = "DEBT", note = goods.trim()))
                             selectedId = id; returnToDetail = true; detailSection = "debts"; screen = "detail"
                         }
@@ -172,7 +193,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                         }
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(onClick = { name = selected.name; amount = ""; goods = ""; error = ""; returnToDetail = true; screen = "new" }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("+ إضافة دين") }
+                            Button(onClick = { name = selected.name; phone = ""; amount = ""; goods = ""; error = ""; returnToDetail = true; screen = "new" }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("+ إضافة دين") }
                             OutlinedButton(onClick = { pay = ""; error = ""; payDialog = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("تسجيل دفعة") }
                         }
                         Spacer(Modifier.height(12.dp))
@@ -228,7 +249,16 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                 when {
                     a == null || a <= 0 -> error = "أدخل مبلغاً صحيحاً."
                     a > selected.balance -> error = "الدفعة أكبر من الدين الحالي."
-                    else -> scope.launch { dao.insertEntry(LedgerEntry(customerId = selected.id, amount = a, type = "PAYMENT")); payDialog = false }
+                    else -> scope.launch {
+                        val paymentTime = System.currentTimeMillis()
+                        dao.insertEntry(LedgerEntry(customerId = selected.id, amount = a, type = "PAYMENT", createdAt = paymentTime))
+                        payDialog = false
+                        val updatedPaid = entries.filter { it.type == "PAYMENT" }.sumOf { it.amount } + a
+                        val updatedBalance = (selected.balance - a).coerceAtLeast(0L)
+                        val totalDebt = updatedPaid + updatedBalance
+                        val message = "عزيزي ${selected.name}، نؤكد استلام دفعة من حسابك لدى المحل.\n\nمجموع الدين: ${money(totalDebt)}\nمجموع الواصل: ${money(updatedPaid)}\nالمتبقي عليك: ${money(updatedBalance)}\nتاريخ ووقت استلام الدفعة: ${dateTime(paymentTime)}\n\nيرجى الاحتفاظ بهذه الرسالة لمراجعة الحساب عند الحاجة. شكراً لثقتك بنا."
+                        if (selected.phone.isNotBlank()) openWhatsApp(context, selected.phone, message)
+                    }
                 }
             }) { Text("تأكيد الدفعة") } },
             dismissButton = { TextButton(onClick = { payDialog = false }) { Text("إلغاء") } }
