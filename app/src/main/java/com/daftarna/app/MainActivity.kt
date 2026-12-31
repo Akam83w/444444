@@ -90,8 +90,13 @@ private fun whatsappPhone(raw: String): String = raw.filter(Char::isDigit).let {
 private fun openWhatsApp(context: Context, rawPhone: String, message: String): Boolean {
     val phone = whatsappPhone(rawPhone)
     if (phone.length < 10) return false
+    val prefs = context.getSharedPreferences("whatsapp_auto", Context.MODE_PRIVATE)
+    prefs.edit().putString("pending_message_marker", "إجمالي دينك الحالي").putBoolean("pending_send", true).apply()
     val uri = Uri.parse("https://wa.me/$phone?text=" + Uri.encode(message))
-    return try { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Exception) { false }
+    return try { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Exception) {
+        prefs.edit().putBoolean("pending_send", false).apply()
+        false
+    }
 }
 private fun dateTime(v: Long): String {
     val f = SimpleDateFormat("yyyy/MM/dd - hh:mm a", iqLocale)
@@ -138,6 +143,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                 "list" -> Column(Modifier.fillMaxSize().padding(pad).padding(16.dp)) {
                     Text("حسابات زبائنك", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text("سجّل الديون والدفعات، وكل شيء محفوظ على جهازك.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("تفعيل الإرسال التلقائي لواتساب من إعدادات إمكانية الوصول") }
                     Spacer(Modifier.height(14.dp))
                     OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("ابحث عن اسم الزبون…") }, leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(14.dp))
                     Spacer(Modifier.height(12.dp))
@@ -176,6 +182,13 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                             val id = existing?.id ?: dao.insertCustomer(Customer(name = n, phone = phone.trim()))
                             if (existing != null && phone.isNotBlank()) dao.updateCustomerPhone(id, phone.trim())
                             dao.insertEntry(LedgerEntry(customerId = id, amount = a, type = "DEBT", note = goods.trim()))
+                            val oldBalance = existing?.let { customers.firstOrNull { c -> c.id == it.id }?.balance ?: 0L } ?: 0L
+                            val newBalance = oldBalance + a
+                            val debtMessage = "عزيزي ${n}، تم تسجيل مشتريات جديدة على حسابك.\\n\\nتفاصيل المشتريات: ${if (goods.isBlank()) "لم تُسجل تفاصيل الأصناف" else goods.trim()}\\nقيمة المشتريات الجديدة: ${money(a)}\\nدينك السابق: ${money(oldBalance)}\\nإجمالي دينك الحالي: ${money(newBalance)}\\nالتاريخ والوقت: ${dateTime(System.currentTimeMillis())}\\n\\nيرجى الاحتفاظ بهذه الرسالة ومراجعة الحساب إذا لاحظت أي اختلاف. شكراً لثقتك بنا."
+                            if (phone.isNotBlank() || existing?.phone?.isNotBlank() == true) {
+                                val targetPhone = phone.ifBlank { existing?.phone.orEmpty() }
+                                openWhatsApp(context, targetPhone, debtMessage)
+                            }
                             selectedId = id; returnToDetail = true; detailSection = "debts"; screen = "detail"
                         }
                     }, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(14.dp)) { Text("حفظ الدين", style = MaterialTheme.typography.titleMedium) }
