@@ -131,6 +131,19 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
     var detailSection by remember { mutableStateOf("debts") }
     var customerNotes by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+
+    val subscriptionPrefs = remember { context.getSharedPreferences("subscription", Context.MODE_PRIVATE) }
+    var trialStartedAt by remember {
+        mutableLongStateOf(subscriptionPrefs.getLong("trial_started_at", 0L).let { saved ->
+            if (saved == 0L) System.currentTimeMillis().also {
+                subscriptionPrefs.edit().putLong("trial_started_at", it).apply()
+            } else saved
+        })
+    }
+    val trialDuration = 7L * 24L * 60L * 60L * 1000L
+    val trialActive = System.currentTimeMillis() < trialStartedAt + trialDuration
+    val messagesEnabled = trialActive || subscriptionPrefs.getBoolean("premium_active", false)
+    val trialDaysLeft = (((trialStartedAt + trialDuration - System.currentTimeMillis()).coerceAtLeast(0L) + 86_399_999L) / 86_400_000L).toInt()
     val selected = customers.firstOrNull { it.id == selectedId }
     val entriesFlow = remember(selectedId) { if (selectedId > 0) dao.observeEntries(selectedId) else kotlinx.coroutines.flow.flowOf(emptyList()) }
     val entries by entriesFlow.collectAsState(initial = emptyList())
@@ -145,7 +158,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
         Scaffold(
             topBar = {
                 CenterAlignedTopAppBar(
-                    title = { Text(if (screen == "new") "تسجيل دين جديد" else if (screen == "detail") "حساب الزبون" else "دفترنا", fontWeight = FontWeight.Bold) },
+                    title = { Text(if (screen == "new") "تسجيل دين جديد" else if (screen == "detail") "حساب الزبون" else if (screen == "subscription") "الاشتراك والباقات" else "دفترنا", fontWeight = FontWeight.Bold) },
                     navigationIcon = { if (screen != "list") IconButton(onClick = { screen = if (screen == "new" && returnToDetail) "detail" else "list" }) { Icon(Icons.Default.ArrowBack, contentDescription = "رجوع") } }
                 )
             },
@@ -155,7 +168,14 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                 "list" -> Column(Modifier.fillMaxSize().padding(pad).padding(16.dp)) {
                     Text("حسابات زبائنك", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text("سجّل الديون والدفعات، وكل شيء محفوظ على جهازك.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("تفعيل الإرسال التلقائي لواتساب من إعدادات إمكانية الوصول") }
+                    Card(Modifier.fillMaxWidth().clickable { screen = "subscription" }, shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                            Text(if (trialActive) "التجربة المجانية: متبقي $trialDaysLeft يوم" else if (messagesEnabled) "الباقة المميزة فعّالة" else "أنت على الباقة الأساسية", fontWeight = FontWeight.Bold)
+                            Text(if (trialActive) "جميع المميزات متاحة خلال فترة التجربة." else if (messagesEnabled) "ميزة الرسائل متاحة." else "ميزة الرسائل تحتاج الباقة المميزة.")
+                            Text("عرض الباقات والاشتراك ←", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    TextButton(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("إعدادات تفعيل الإرسال التلقائي لواتساب") }
                     Spacer(Modifier.height(14.dp))
                     OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("ابحث عن اسم الزبون…") }, leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(14.dp))
                     Spacer(Modifier.height(12.dp))
@@ -175,6 +195,32 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                             }
                         }
                     }
+                }
+                "subscription" -> Column(Modifier.fillMaxSize().padding(pad).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("اختر الباقة المناسبة لمتجرك", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(if (trialActive) "التجربة المجانية فعّالة" else "حالة الاستخدام: الباقة الأساسية", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text(if (trialActive) "متبقي $trialDaysLeft يوم من التجربة المجانية التي تشمل جميع المميزات." else "يمكنك الاستمرار باستخدام دفتر الديون والزبائن والدفعات دون رسائل تلقائية.")
+                        }
+                    }
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("الباقة الأساسية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text("5,000 دينار عراقي / شهرياً", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            Text("إدارة الزبائن والديون والدفعات وسجل الحساب. لا تشمل إرسال الرسائل التلقائية.")
+                        }
+                    }
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("الباقة المميزة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text("10,000 دينار عراقي / شهرياً", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            Text("جميع مميزات الأساسية، بالإضافة إلى رسائل تسجيل الدين والدفعات والتذكير عبر واتساب.")
+                        }
+                    }
+                    Text("الدفع الإلكتروني والتفعيل التلقائي سيُضافان بعد إطلاق النسخة التجريبية. هذه الأسعار حالياً للعرض فقط، ولا يتم خصم أي مبلغ أو تفعيل اشتراك مدفوع من هذه الشاشة.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.weight(1f))
+                    OutlinedButton(onClick = { screen = "list" }, Modifier.fillMaxWidth()) { Text("العودة إلى دفتر الديون") }
                 }
                 "new" -> Column(Modifier.fillMaxSize().padding(pad).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("اكتب اسم الزبون والمبلغ. التاريخ والوقت ينحفظن تلقائياً.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -199,7 +245,8 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                             val debtMessage = "عزيزي ${n}، تم تسجيل مشتريات جديدة على حسابك.\n\nتفاصيل المشتريات: ${if (goods.isBlank()) "لم تُسجل تفاصيل الأصناف" else goods.trim()}\nقيمة المشتريات الجديدة: ${money(a)}\nدينك السابق: ${money(oldBalance)}\nإجمالي دينك الحالي: ${money(newBalance)}\nالتاريخ والوقت: ${dateTime(System.currentTimeMillis())}\n\nيرجى الاحتفاظ بهذه الرسالة ومراجعة الحساب إذا لاحظت أي اختلاف. شكراً لثقتك بنا."
                             if (phone.isNotBlank() || existing?.phone?.isNotBlank() == true) {
                                 val targetPhone = phone.ifBlank { existing?.phone.orEmpty() }
-                                openWhatsApp(context, targetPhone, debtMessage)
+                                if (messagesEnabled) openWhatsApp(context, targetPhone, debtMessage)
+                                else android.widget.Toast.makeText(context, "إرسال الرسائل متاح ضمن الباقة المميزة.", android.widget.Toast.LENGTH_LONG).show()
                             }
                             selectedId = id; returnToDetail = true; detailSection = "debts"; screen = "detail"
                         }
@@ -221,7 +268,9 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                             Button(onClick = { name = selected.name; phone = selected.phone; amount = ""; goods = ""; error = ""; returnToDetail = true; screen = "new" }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("+ إضافة دين") }
                             OutlinedButton(onClick = { pay = ""; error = ""; payDialog = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("تسجيل دفعة") }
                             OutlinedButton(onClick = {
-                                if (selected.balance <= 0L) {
+                                if (!messagesEnabled) {
+                                    android.widget.Toast.makeText(context, "التذكير عبر واتساب متاح ضمن الباقة المميزة.", android.widget.Toast.LENGTH_LONG).show()
+                                } else if (selected.balance <= 0L) {
                                     android.widget.Toast.makeText(context, "حساب هذا الزبون مُصفّى، لا يوجد مبلغ مستحق للتذكير.", android.widget.Toast.LENGTH_LONG).show()
                                 } else if (selected.phone.isBlank()) {
                                     android.widget.Toast.makeText(context, "أضف رقم واتساب للزبون أولاً من شاشة إضافة دين.", android.widget.Toast.LENGTH_LONG).show()
@@ -294,7 +343,8 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                         val updatedBalance = (selected.balance - a).coerceAtLeast(0L)
                         val totalDebt = updatedPaid + updatedBalance
                         val message = "عزيزي ${selected.name}، نؤكد استلام دفعة من حسابك لدى المحل.\n\nمجموع الدين: ${money(totalDebt)}\nمجموع الواصل: ${money(updatedPaid)}\nالمتبقي عليك: ${money(updatedBalance)}\nتاريخ ووقت استلام الدفعة: ${dateTime(paymentTime)}\n\nيرجى الاحتفاظ بهذه الرسالة لمراجعة الحساب عند الحاجة. شكراً لثقتك بنا."
-                        if (selected.phone.isNotBlank()) openWhatsApp(context, selected.phone, message)
+                        if (selected.phone.isNotBlank() && messagesEnabled) openWhatsApp(context, selected.phone, message)
+                        else if (!messagesEnabled) android.widget.Toast.makeText(context, "رسائل تأكيد الدفعات متاحة ضمن الباقة المميزة.", android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
             }) { Text("تأكيد الدفعة") } },
