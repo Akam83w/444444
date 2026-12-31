@@ -43,15 +43,15 @@ data class Customer(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name:
 @Entity(tableName = "entries", foreignKeys = [ForeignKey(entity = Customer::class, parentColumns = ["id"], childColumns = ["customerId"], onDelete = ForeignKey.CASCADE)], indices = [Index("customerId"), Index("createdAt")])
 data class LedgerEntry(@PrimaryKey(autoGenerate = true) val id: Long = 0, val customerId: Long, val amount: Long, val type: String, val note: String = "", val createdAt: Long = System.currentTimeMillis())
 
-data class CustomerBalance(val id: Long, val name: String, val balance: Long)
+data class CustomerBalance(val id: Long, val name: String, val balance: Long, val notes: String)
 
 @Dao
 interface LedgerDao {
     @Query("""
-        SELECT c.id AS id, c.name AS name,
+        SELECT c.id AS id, c.name AS name, c.notes AS notes,
         COALESCE(SUM(CASE WHEN e.type = 'DEBT' THEN e.amount ELSE -e.amount END), 0) AS balance
         FROM customers c LEFT JOIN entries e ON e.customerId = c.id
-        GROUP BY c.id, c.name ORDER BY c.name COLLATE NOCASE
+        GROUP BY c.id, c.name, c.notes ORDER BY c.name COLLATE NOCASE
     """)
     fun observeCustomers(): kotlinx.coroutines.flow.Flow<List<CustomerBalance>>
     @Query("SELECT * FROM customers WHERE name = :name COLLATE NOCASE LIMIT 1") suspend fun findByName(name: String): Customer?
