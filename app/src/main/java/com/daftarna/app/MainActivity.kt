@@ -14,7 +14,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -359,7 +361,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                             }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("تذكير واتساب") }
                         }
                         Spacer(Modifier.height(12.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("debts" to "الديون", "payments" to "الدفعات", "statement" to "كشف الحساب", "notes" to "الملاحظات").forEach { (key, label) ->
                                 FilterChip(selected = detailSection == key, onClick = { detailSection = key }, label = { Text(label) })
                             }
