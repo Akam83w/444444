@@ -228,7 +228,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                                 } else {
                                     val debtTotal = entries.filter { it.type == "DEBT" }.sumOf { it.amount }
                                     val paidTotal = entries.filter { it.type == "PAYMENT" }.sumOf { it.amount }
-                                    val message = "عزيزي \${selected.name}، نذكّرك بوجود مبلغ متبقٍ بذمتك لدى المحل، ونرجو منك تسديده.\\n\\nمجموع الدين: \${money(debtTotal)}\\nمجموع الواصل: \${money(paidTotal)}\\nالمبلغ المتبقي المطلوب تسديده: \${money(selected.balance)}\\nتاريخ التذكير: \${dateTime(System.currentTimeMillis())}\\n\\nنشكرك على تعاونك وثقتك بنا."
+                                    val message = "عزيزي ${selected.name}، نذكّرك بوجود مبلغ متبقٍ بذمتك لدى المحل، ونرجو منك تسديده.\n\nمجموع الدين: ${money(debtTotal)}\nمجموع الواصل: ${money(paidTotal)}\nالمبلغ المتبقي المطلوب تسديده: ${money(selected.balance)}\nتاريخ التذكير: ${dateTime(System.currentTimeMillis())}\n\nنشكرك على تعاونك وثقتك بنا."
                                     openWhatsApp(context, selected.phone, message)
                                 }
                             }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("تذكير واتساب") }
