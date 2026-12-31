@@ -1,6 +1,12 @@
 package com.daftarna.app
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -17,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -131,6 +139,68 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
     var detailSection by remember { mutableStateOf("debts") }
     var customerNotes by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var voiceTarget by remember { mutableStateOf("command") }
+    var pendingVoice by remember { mutableStateOf(false) }
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        pendingVoice = false
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty().trim()
+            if (spoken.isNotBlank()) {
+                when (voiceTarget) {
+                    "search" -> search = spoken
+                    "name" -> { name = spoken; phone = customers.firstOrNull { it.name.equals(spoken, true) }?.phone.orEmpty() }
+                    "goods" -> goods = listOf(goods.trim(), spoken).filter { it.isNotBlank() }.joinToString("، ")
+                    "notes" -> customerNotes = listOf(customerNotes.trim(), spoken).filter { it.isNotBlank() }.joinToString(" ")
+                    "command" -> {
+                        val normalized = spoken.trim()
+                        val target = customers.firstOrNull { normalized.contains(it.name, ignoreCase = true) }
+                        when {
+                            normalized.contains("ابحث") || normalized.contains("دور") || normalized.contains("بحث") -> { search = target?.name ?: normalized.substringAfter("عن", normalized).trim() ; screen = "list" }
+                            normalized.contains("أضف") || normalized.contains("اضف") || normalized.contains("دين") || normalized.contains("سجل") -> {
+                                if (target != null) { selectedId = target.id; name = target.name; phone = target.phone; returnToDetail = true }
+                                else { name = ""; phone = ""; returnToDetail = false }
+                                amount = ""; goods = ""; screen = "new"
+                            }
+                            normalized.contains("حساب") || normalized.contains("اعرض") || normalized.contains("افتح") -> {
+                                if (target != null) { selectedId = target.id; screen = "detail" }
+                                else android.widget.Toast.makeText(context, "ما لكيت اسم الزبون بالكلام. جرّب تذكر اسمه بوضوح.", android.widget.Toast.LENGTH_LONG).show()
+                            }
+                            normalized.contains("الرئيسية") || normalized.contains("القائمة") -> screen = "list"
+                            else -> android.widget.Toast.makeText(context, "ما فهمت الأمر. جرّب: ابحث عن محمد، أو أضف دين على محمد، أو اعرض حساب محمد.", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-IQ")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-IQ")
+                putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "تحدث الآن باللهجة العراقية أو العربية")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            }
+            try { pendingVoice = true; speechLauncher.launch(intent) }
+            catch (_: Exception) { pendingVoice = false; android.widget.Toast.makeText(context, "خدمة التعرف على الصوت غير متوفرة بهذا الجهاز.", android.widget.Toast.LENGTH_LONG).show() }
+        } else android.widget.Toast.makeText(context, "فعّل صلاحية الميكروفون حتى تستخدم الأوامر الصوتية.", android.widget.Toast.LENGTH_LONG).show()
+    }
+    fun startVoice(target: String) {
+        voiceTarget = target
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-IQ")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-IQ")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "تحدث الآن")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            }
+            try { pendingVoice = true; speechLauncher.launch(intent) }
+            catch (_: Exception) { pendingVoice = false; android.widget.Toast.makeText(context, "خدمة التعرف على الصوت غير متوفرة بهذا الجهاز.", android.widget.Toast.LENGTH_LONG).show() }
+        } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
 
     val subscriptionPrefs = remember { context.getSharedPreferences("subscription", Context.MODE_PRIVATE) }
     var trialStartedAt by remember {
@@ -177,7 +247,11 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                     }
                     TextButton(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("إعدادات تفعيل الإرسال التلقائي لواتساب") }
                     Spacer(Modifier.height(14.dp))
-                    OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("ابحث عن اسم الزبون…") }, leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(search, { search = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("ابحث عن اسم الزبون…") }, leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(14.dp))
+                        IconButton(onClick = { startVoice("search") }) { Icon(Icons.Default.Mic, contentDescription = "البحث بالصوت") }
+                        IconButton(onClick = { startVoice("command") }) { Icon(Icons.Default.RecordVoiceOver, contentDescription = "أوامر صوتية") }
+                    }
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("الزبائن (" + customers.size + ")", fontWeight = FontWeight.Bold)
@@ -224,11 +298,17 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                 }
                 "new" -> Column(Modifier.fillMaxSize().padding(pad).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("اكتب اسم الزبون والمبلغ. التاريخ والوقت ينحفظن تلقائياً.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(name, { value -> name = value; phone = customers.firstOrNull { it.name.equals(value.trim(), ignoreCase = true) }?.phone.orEmpty(); error = "" }, Modifier.fillMaxWidth(), label = { Text("اسم الزبون *") }, placeholder = { Text("مثلاً: محمد أو أبو علي") }, singleLine = true)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(name, { value -> name = value; phone = customers.firstOrNull { it.name.equals(value.trim(), ignoreCase = true) }?.phone.orEmpty(); error = "" }, Modifier.weight(1f), label = { Text("اسم الزبون *") }, placeholder = { Text("مثلاً: محمد أو أبو علي") }, singleLine = true)
+                        IconButton(onClick = { startVoice("name") }) { Icon(Icons.Default.Mic, contentDescription = "إدخال الاسم بالصوت") }
+                    }
                     customers.filter { name.isNotBlank() && it.name.contains(name, true) }.take(4).forEach { c -> TextButton(onClick = { name = c.name; phone = c.phone }) { Text("اختيار: " + c.name) } }
                     OutlinedTextField(phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }; error = "" }, Modifier.fillMaxWidth(), label = { Text("رقم واتساب الزبون (اختياري)") }, placeholder = { Text("07xxxxxxxxx") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
                     OutlinedTextField(amount, { amount = it.filter(Char::isDigit); error = "" }, Modifier.fillMaxWidth(), label = { Text("المبلغ بالدينار العراقي *") }, placeholder = { Text("مثلاً: 5000") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    OutlinedTextField(goods, { goods = it }, Modifier.fillMaxWidth(), label = { Text("الأغراض (اختياري)") }, placeholder = { Text("حليب، شاي، سكر…") }, minLines = 2)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(goods, { goods = it }, Modifier.weight(1f), label = { Text("الأغراض (اختياري)") }, placeholder = { Text("حليب، شاي، سكر…") }, minLines = 2)
+                        IconButton(onClick = { startVoice("goods") }) { Icon(Icons.Default.Mic, contentDescription = "وصف المشتريات بالصوت") }
+                    }
                     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.weight(1f))
                     Button(onClick = {
@@ -292,7 +372,10 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                         when (detailSection) {
                             "notes" -> {
                                 LaunchedEffect(selected.id, selected.notes) { customerNotes = selected.notes }
-                                OutlinedTextField(value = customerNotes, onValueChange = { customerNotes = it }, modifier = Modifier.fillMaxWidth().weight(1f), label = { Text("ملاحظات عن الزبون") }, placeholder = { Text("اكتب ملاحظاتك هنا…") }, minLines = 5)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(value = customerNotes, onValueChange = { customerNotes = it }, modifier = Modifier.weight(1f), label = { Text("ملاحظات عن الزبون") }, placeholder = { Text("اكتب ملاحظاتك هنا…") }, minLines = 5)
+                                    IconButton(onClick = { startVoice("notes") }) { Icon(Icons.Default.Mic, contentDescription = "إملاء الملاحظات بالصوت") }
+                                }
                                 Button(onClick = { scope.launch { dao.updateCustomerNotes(selected.id, customerNotes) } }, modifier = Modifier.fillMaxWidth()) { Text("حفظ الملاحظات") }
                             }
                             else -> {
