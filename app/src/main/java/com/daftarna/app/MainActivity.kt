@@ -91,7 +91,13 @@ private fun openWhatsApp(context: Context, rawPhone: String, message: String): B
     val phone = whatsappPhone(rawPhone)
     if (phone.length < 10) return false
     val prefs = context.getSharedPreferences("whatsapp_auto", Context.MODE_PRIVATE)
-    prefs.edit().putString("pending_message_marker", "إجمالي دينك الحالي").putBoolean("pending_send", true).apply()
+    val marker = when {
+        message.contains("إجمالي دينك الحالي") -> "إجمالي دينك الحالي"
+        message.contains("نؤكد استلام دفعة") -> "نؤكد استلام دفعة"
+        message.contains("كشفاً مختصراً") -> "كشفاً مختصراً"
+        else -> "يرجى الاحتفاظ بهذه الرسالة"
+    }
+    prefs.edit().putString("pending_message_marker", marker).putBoolean("pending_send", true).apply()
     val uri = Uri.parse("https://wa.me/$phone?text=" + Uri.encode(message))
     return try { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Exception) {
         prefs.edit().putBoolean("pending_send", false).apply()
