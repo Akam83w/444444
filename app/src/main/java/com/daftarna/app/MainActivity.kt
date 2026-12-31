@@ -72,6 +72,8 @@ interface LedgerDao {
     @Insert suspend fun insertEntry(entry: LedgerEntry)
     @Query("UPDATE customers SET notes = :notes WHERE id = :customerId") suspend fun updateCustomerNotes(customerId: Long, notes: String)
     @Query("UPDATE customers SET phone = :phone WHERE id = :customerId") suspend fun updateCustomerPhone(customerId: Long, phone: String)
+    @Query("UPDATE customers SET name = :name, phone = :phone WHERE id = :customerId") suspend fun updateCustomer(name: String, phone: String, customerId: Long)
+    @Query("DELETE FROM customers WHERE id = :customerId") suspend fun deleteCustomer(customerId: Long)
     @Query("SELECT * FROM entries WHERE customerId = :customerId ORDER BY createdAt DESC")
     fun observeEntries(customerId: Long): kotlinx.coroutines.flow.Flow<List<LedgerEntry>>
 }
@@ -138,6 +140,13 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
     var returnToDetail by remember { mutableStateOf(false) }
     var detailSection by remember { mutableStateOf("debts") }
     var customerNotes by remember { mutableStateOf("") }
+    var editCustomerDialog by remember { mutableStateOf(false) }
+    var deleteCustomerDialog by remember { mutableStateOf(false) }
+    var editingCustomerId by remember { mutableLongStateOf(0L) }
+    var editingName by remember { mutableStateOf("") }
+    var editingPhone by remember { mutableStateOf("") }
+    var customerMenuId by remember { mutableLongStateOf(0L) }
+    var customerMenuExpanded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var voiceTarget by remember { mutableStateOf("command") }
     var pendingVoice by remember { mutableStateOf(false) }
@@ -202,18 +211,6 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
         } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
-    val subscriptionPrefs = remember { context.getSharedPreferences("subscription", Context.MODE_PRIVATE) }
-    var trialStartedAt by remember {
-        mutableLongStateOf(subscriptionPrefs.getLong("trial_started_at", 0L).let { saved ->
-            if (saved == 0L) System.currentTimeMillis().also {
-                subscriptionPrefs.edit().putLong("trial_started_at", it).apply()
-            } else saved
-        })
-    }
-    // Full feature access is temporarily enabled for the launch/testing phase.
-    val trialActive = false
-    val messagesEnabled = true
-    val trialDaysLeft = 0
     val selected = customers.firstOrNull { it.id == selectedId }
     val entriesFlow = remember(selectedId) { if (selectedId > 0) dao.observeEntries(selectedId) else kotlinx.coroutines.flow.flowOf(emptyList()) }
     val entries by entriesFlow.collectAsState(initial = emptyList())
@@ -228,7 +225,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
         Scaffold(
             topBar = {
                 CenterAlignedTopAppBar(
-                    title = { Text(if (screen == "new") "تسجيل دين جديد" else if (screen == "detail") "حساب الزبون" else if (screen == "subscription") "الاشتراك والباقات" else "دفترنا", fontWeight = FontWeight.Bold) },
+                    title = { Text(if (screen == "new") "تسجيل دين جديد" else if (screen == "detail") "حساب الزبون" else "دفترنا", fontWeight = FontWeight.Bold) },
                     navigationIcon = { if (screen != "list") IconButton(onClick = { screen = if (screen == "new" && returnToDetail) "detail" else "list" }) { Icon(Icons.Default.ArrowBack, contentDescription = "رجوع") } }
                 )
             },
@@ -238,11 +235,10 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                 "list" -> Column(Modifier.fillMaxSize().padding(pad).padding(16.dp)) {
                     Text("حسابات زبائنك", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text("سجّل الديون والدفعات، وكل شيء محفوظ على جهازك.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Card(Modifier.fillMaxWidth().clickable { screen = "subscription" }, shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                            Text(if (messagesEnabled) "كل المميزات مفعّلة حالياً" else "أنت على الباقة الأساسية", fontWeight = FontWeight.Bold)
-                            Text(if (messagesEnabled) "الرسائل والتذكيرات وجميع وظائف التطبيق مفتوحة حالياً." else "ميزة الرسائل تحتاج الباقة المميزة.")
-                            Text("عرض الباقات والاشتراك ←", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("دفترنا مجاني حالياً – نسخة تجريبية", fontWeight = FontWeight.Bold)
+                            Text("نقدم لك جميع مميزات التطبيق مجاناً خلال الفترة التجريبية. قد تُطرح مستقبلاً باقات مدفوعة واشتراكات لبعض الخدمات، وسيتم إعلامك مسبقاً قبل تطبيق أي رسوم. شكراً لثقتك بنا ومساعدتنا على تطوير دفترنا.")
                         }
                     }
                     TextButton(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("إعدادات تفعيل الإرسال التلقائي لواتساب") }
@@ -261,40 +257,35 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                     if (filtered.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (customers.isEmpty()) "ماكو زبائن بعد. اضغط + لتسجيل أول دين." else "ماكو اسم مطابق للبحث.") }
                     else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 90.dp)) {
                         items(filtered, key = { it.id }) { c ->
-                            Card(Modifier.fillMaxWidth().clickable { selectedId = c.id; screen = "detail" }, shape = RoundedCornerShape(15.dp)) {
-                                Row(Modifier.fillMaxWidth().padding(17.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Column { Text(c.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium); Text(if (c.balance > 0) "عليه دين" else "حسابه مصفّى", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) {
+                                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f).clickable { selectedId = c.id; screen = "detail" }.padding(vertical = 7.dp)) {
+                                        Text(c.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                        Text(if (c.balance > 0) "عليه دين" else "حسابه مصفّى", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (c.phone.isNotBlank()) Text(c.phone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                     Text(money(c.balance), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                    Box {
+                                        IconButton(onClick = { customerMenuId = c.id; customerMenuExpanded = true }) {
+                                            Text("⋮", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                        }
+                                        DropdownMenu(expanded = customerMenuExpanded && customerMenuId == c.id, onDismissRequest = { customerMenuExpanded = false }) {
+                                            DropdownMenuItem(text = { Text("تعديل بيانات الزبون") }, onClick = {
+                                                customerMenuExpanded = false
+                                                editingCustomerId = c.id; editingName = c.name; editingPhone = c.phone
+                                                editCustomerDialog = true
+                                            })
+                                            DropdownMenuItem(text = { Text("حذف الزبون", color = MaterialTheme.colorScheme.error) }, onClick = {
+                                                customerMenuExpanded = false
+                                                editingCustomerId = c.id; editingName = c.name
+                                                deleteCustomerDialog = true
+                                            })
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                "subscription" -> Column(Modifier.fillMaxSize().padding(pad).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("اختر الباقة المناسبة لمتجرك", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(if (messagesEnabled) "الوصول الكامل مفعّل" else "حالة الاستخدام: الباقة الأساسية", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Text(if (messagesEnabled) "جميع المميزات مفتوحة حالياً، بما فيها رسائل تسجيل الدين والدفعات والتذكير." else "يمكنك الاستمرار باستخدام دفتر الديون والزبائن والدفعات.")
-                        }
-                    }
-                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("الباقة الأساسية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text("5,000 دينار عراقي / شهرياً", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            Text("إدارة الزبائن والديون والدفعات وسجل الحساب. لا تشمل إرسال الرسائل التلقائية.")
-                        }
-                    }
-                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("الباقة المميزة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text("10,000 دينار عراقي / شهرياً", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            Text("جميع مميزات الأساسية، بالإضافة إلى رسائل تسجيل الدين والدفعات والتذكير عبر واتساب.")
-                        }
-                    }
-                    Text("الوصول الكامل مفتوح حالياً مجاناً خلال مرحلة الإطلاق والاختبار. الأسعار معروضة للتعريف بالباقات فقط؛ الدفع الإلكتروني والتفعيل المدفوع غير مربوطين بعد.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.weight(1f))
-                    OutlinedButton(onClick = { screen = "list" }, Modifier.fillMaxWidth()) { Text("العودة إلى دفتر الديون") }
                 }
                 "new" -> Column(Modifier.fillMaxSize().padding(pad).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("اكتب اسم الزبون والمبلغ. التاريخ والوقت ينحفظن تلقائياً.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -325,8 +316,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                             val debtMessage = "عزيزي ${n}، تم تسجيل مشتريات جديدة على حسابك.\n\nتفاصيل المشتريات: ${if (goods.isBlank()) "لم تُسجل تفاصيل الأصناف" else goods.trim()}\nقيمة المشتريات الجديدة: ${money(a)}\nدينك السابق: ${money(oldBalance)}\nإجمالي دينك الحالي: ${money(newBalance)}\nالتاريخ والوقت: ${dateTime(System.currentTimeMillis())}\n\nيرجى الاحتفاظ بهذه الرسالة ومراجعة الحساب إذا لاحظت أي اختلاف. شكراً لثقتك بنا."
                             if (phone.isNotBlank() || existing?.phone?.isNotBlank() == true) {
                                 val targetPhone = phone.ifBlank { existing?.phone.orEmpty() }
-                                if (messagesEnabled) openWhatsApp(context, targetPhone, debtMessage)
-                                else android.widget.Toast.makeText(context, "إرسال الرسائل متاح ضمن الباقة المميزة.", android.widget.Toast.LENGTH_LONG).show()
+                                openWhatsApp(context, targetPhone, debtMessage)
                             }
                             selectedId = id; returnToDetail = true; detailSection = "debts"; screen = "detail"
                         }
@@ -348,9 +338,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                             Button(onClick = { name = selected.name; phone = selected.phone; amount = ""; goods = ""; error = ""; returnToDetail = true; screen = "new" }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("+ إضافة دين") }
                             OutlinedButton(onClick = { pay = ""; error = ""; payDialog = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("تسجيل دفعة") }
                             OutlinedButton(onClick = {
-                                if (!messagesEnabled) {
-                                    android.widget.Toast.makeText(context, "التذكير عبر واتساب متاح ضمن الباقة المميزة.", android.widget.Toast.LENGTH_LONG).show()
-                                } else if (selected.balance <= 0L) {
+                                if (selected.balance <= 0L) {
                                     android.widget.Toast.makeText(context, "حساب هذا الزبون مُصفّى، لا يوجد مبلغ مستحق للتذكير.", android.widget.Toast.LENGTH_LONG).show()
                                 } else if (selected.phone.isBlank()) {
                                     android.widget.Toast.makeText(context, "أضف رقم واتساب للزبون أولاً من شاشة إضافة دين.", android.widget.Toast.LENGTH_LONG).show()
@@ -403,6 +391,44 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                 }
             }
         }
+        if (editCustomerDialog) AlertDialog(
+            onDismissRequest = { editCustomerDialog = false },
+            title = { Text("تعديل بيانات الزبون") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = editingName, onValueChange = { editingName = it }, label = { Text("اسم الزبون") }, singleLine = true)
+                    OutlinedTextField(value = editingPhone, onValueChange = { editingPhone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' } }, label = { Text("رقم الهاتف / واتساب") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                }
+            },
+            confirmButton = { TextButton(onClick = {
+                val cleanName = editingName.trim()
+                if (cleanName.isBlank()) {
+                    android.widget.Toast.makeText(context, "اسم الزبون لا يمكن أن يكون فارغاً.", android.widget.Toast.LENGTH_LONG).show()
+                } else scope.launch {
+                    try {
+                        dao.updateCustomer(cleanName, editingPhone.trim(), editingCustomerId)
+                        if (selectedId == editingCustomerId) { name = cleanName; phone = editingPhone.trim() }
+                        editCustomerDialog = false
+                    } catch (_: Exception) {
+                        android.widget.Toast.makeText(context, "يوجد زبون آخر مسجل بالاسم نفسه.", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }) { Text("حفظ التعديل") } },
+            dismissButton = { TextButton(onClick = { editCustomerDialog = false }) { Text("إلغاء") } }
+        )
+        if (deleteCustomerDialog) AlertDialog(
+            onDismissRequest = { deleteCustomerDialog = false },
+            title = { Text("حذف الزبون") },
+            text = { Text("هل تريد حذف «$editingName»؟ سيتم حذف سجل ديونه ودفعاته المرتبط بهذا الحساب نهائياً.") },
+            confirmButton = { TextButton(onClick = {
+                scope.launch {
+                    dao.deleteCustomer(editingCustomerId)
+                    if (selectedId == editingCustomerId) { selectedId = 0L; screen = "list" }
+                    deleteCustomerDialog = false
+                }
+            }) { Text("حذف", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { deleteCustomerDialog = false }) { Text("إلغاء") } }
+        )
         if (payDialog && selected != null) AlertDialog(
             onDismissRequest = { payDialog = false },
             title = { Text("تسجيل دفعة من " + selected.name) },
@@ -426,8 +452,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                         val updatedBalance = (selected.balance - a).coerceAtLeast(0L)
                         val totalDebt = updatedPaid + updatedBalance
                         val message = "عزيزي ${selected.name}، نؤكد استلام دفعة من حسابك لدى المحل.\n\nمجموع الدين: ${money(totalDebt)}\nمجموع الواصل: ${money(updatedPaid)}\nالمتبقي عليك: ${money(updatedBalance)}\nتاريخ ووقت استلام الدفعة: ${dateTime(paymentTime)}\n\nيرجى الاحتفاظ بهذه الرسالة لمراجعة الحساب عند الحاجة. شكراً لثقتك بنا."
-                        if (selected.phone.isNotBlank() && messagesEnabled) openWhatsApp(context, selected.phone, message)
-                        else if (!messagesEnabled) android.widget.Toast.makeText(context, "رسائل تأكيد الدفعات متاحة ضمن الباقة المميزة.", android.widget.Toast.LENGTH_LONG).show()
+                        if (selected.phone.isNotBlank()) openWhatsApp(context, selected.phone, message)
                     }
                 }
             }) { Text("تأكيد الدفعة") } },
