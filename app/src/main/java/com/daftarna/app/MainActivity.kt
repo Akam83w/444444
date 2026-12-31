@@ -221,12 +221,14 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                             Button(onClick = { name = selected.name; phone = selected.phone; amount = ""; goods = ""; error = ""; returnToDetail = true; screen = "new" }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("+ إضافة دين") }
                             OutlinedButton(onClick = { pay = ""; error = ""; payDialog = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("تسجيل دفعة") }
                             OutlinedButton(onClick = {
-                                if (selected.phone.isBlank()) {
+                                if (selected.balance <= 0L) {
+                                    android.widget.Toast.makeText(context, "حساب هذا الزبون مُصفّى، لا يوجد مبلغ مستحق للتذكير.", android.widget.Toast.LENGTH_LONG).show()
+                                } else if (selected.phone.isBlank()) {
                                     android.widget.Toast.makeText(context, "أضف رقم واتساب للزبون أولاً من شاشة إضافة دين.", android.widget.Toast.LENGTH_LONG).show()
                                 } else {
                                     val debtTotal = entries.filter { it.type == "DEBT" }.sumOf { it.amount }
                                     val paidTotal = entries.filter { it.type == "PAYMENT" }.sumOf { it.amount }
-                                    val message = "عزيزي ${selected.name}، نذكّرك بوجود دين مستحق بذمتك لدى المحل، ونرجو منك المبادرة إلى تسديده.\n\nمجموع الدين: ${money(debtTotal)}\nمجموع الواصل: ${money(paidTotal)}\nالمبلغ المتبقي المطلوب تسديده: ${money(selected.balance)}\nتاريخ التذكير: ${dateTime(System.currentTimeMillis())}\n\nيرجى تسديد المبلغ المتبقي، وإذا كنت قد سددت مؤخراً فنرجو إبلاغنا لتحديث حسابك. شكراً لتعاونك وثقتك بنا."
+                                    val message = "عزيزي \${selected.name}، نذكّرك بوجود مبلغ متبقٍ بذمتك لدى المحل، ونرجو منك تسديده.\\n\\nمجموع الدين: \${money(debtTotal)}\\nمجموع الواصل: \${money(paidTotal)}\\nالمبلغ المتبقي المطلوب تسديده: \${money(selected.balance)}\\nتاريخ التذكير: \${dateTime(System.currentTimeMillis())}\\n\\nنشكرك على تعاونك وثقتك بنا."
                                     openWhatsApp(context, selected.phone, message)
                                 }
                             }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("تذكير واتساب") }
