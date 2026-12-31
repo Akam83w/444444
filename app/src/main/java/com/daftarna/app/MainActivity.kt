@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -135,6 +136,11 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
     val entries by entriesFlow.collectAsState(initial = emptyList())
     val filtered = customers.filter { it.name.contains(search.trim(), ignoreCase = true) }
 
+    BackHandler(enabled = screen != "list" || payDialog) {
+        if (payDialog) payDialog = false
+        else screen = if (screen == "new" && returnToDetail) "detail" else "list"
+    }
+
     MaterialTheme(colorScheme = lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF176B55), background = androidx.compose.ui.graphics.Color(0xFFF5F7F5))) {
         Scaffold(
             topBar = {
@@ -172,8 +178,8 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                 }
                 "new" -> Column(Modifier.fillMaxSize().padding(pad).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("اكتب اسم الزبون والمبلغ. التاريخ والوقت ينحفظن تلقائياً.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(name, { name = it; error = "" }, Modifier.fillMaxWidth(), label = { Text("اسم الزبون *") }, placeholder = { Text("مثلاً: محمد أو أبو علي") }, singleLine = true)
-                    customers.filter { name.isNotBlank() && it.name.contains(name, true) }.take(4).forEach { c -> TextButton(onClick = { name = c.name }) { Text("اختيار: " + c.name) } }
+                    OutlinedTextField(name, { value -> name = value; phone = customers.firstOrNull { it.name.equals(value.trim(), ignoreCase = true) }?.phone.orEmpty(); error = "" }, Modifier.fillMaxWidth(), label = { Text("اسم الزبون *") }, placeholder = { Text("مثلاً: محمد أو أبو علي") }, singleLine = true)
+                    customers.filter { name.isNotBlank() && it.name.contains(name, true) }.take(4).forEach { c -> TextButton(onClick = { name = c.name; phone = c.phone }) { Text("اختيار: " + c.name) } }
                     OutlinedTextField(phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }; error = "" }, Modifier.fillMaxWidth(), label = { Text("رقم واتساب الزبون (اختياري)") }, placeholder = { Text("07xxxxxxxxx") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
                     OutlinedTextField(amount, { amount = it.filter(Char::isDigit); error = "" }, Modifier.fillMaxWidth(), label = { Text("المبلغ بالدينار العراقي *") }, placeholder = { Text("مثلاً: 5000") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     OutlinedTextField(goods, { goods = it }, Modifier.fillMaxWidth(), label = { Text("الأغراض (اختياري)") }, placeholder = { Text("حليب، شاي، سكر…") }, minLines = 2)
@@ -212,7 +218,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                         }
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(onClick = { name = selected.name; phone = ""; amount = ""; goods = ""; error = ""; returnToDetail = true; screen = "new" }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("+ إضافة دين") }
+                            Button(onClick = { name = selected.name; phone = selected.phone; amount = ""; goods = ""; error = ""; returnToDetail = true; screen = "new" }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("+ إضافة دين") }
                             OutlinedButton(onClick = { pay = ""; error = ""; payDialog = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("تسجيل دفعة") }
                             OutlinedButton(onClick = {
                                 if (selected.phone.isBlank()) {
