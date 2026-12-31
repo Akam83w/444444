@@ -95,7 +95,7 @@ private fun openWhatsApp(context: Context, rawPhone: String, message: String): B
     val marker = when {
         message.contains("إجمالي دينك الحالي") -> "إجمالي دينك الحالي"
         message.contains("نؤكد استلام دفعة") -> "نؤكد استلام دفعة"
-        message.contains("كشفاً مختصراً") -> "كشفاً مختصراً"
+        message.contains("نذكّرك بوجود دين مستحق") -> "نذكّرك بوجود دين مستحق"
         else -> "يرجى الاحتفاظ بهذه الرسالة"
     }
     prefs.edit().putString("pending_message_marker", marker).putBoolean("pending_send", true).apply()
@@ -226,7 +226,7 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                                 } else {
                                     val debtTotal = entries.filter { it.type == "DEBT" }.sumOf { it.amount }
                                     val paidTotal = entries.filter { it.type == "PAYMENT" }.sumOf { it.amount }
-                                    val message = "عزيزي ${selected.name}، نرسل لك كشفاً مختصراً بحسابك لدى المحل.\n\nمجموع الدين: ${money(debtTotal)}\nمجموع الواصل: ${money(paidTotal)}\nالمتبقي عليك: ${money(selected.balance)}\nتاريخ الكشف: ${dateTime(System.currentTimeMillis())}\n\nيرجى مراجعة الحساب وإبلاغنا إذا كان لديك أي اختلاف. شكراً لثقتك بنا."
+                                    val message = "عزيزي ${selected.name}، نذكّرك بوجود دين مستحق بذمتك لدى المحل، ونرجو منك المبادرة إلى تسديده.\n\nمجموع الدين: ${money(debtTotal)}\nمجموع الواصل: ${money(paidTotal)}\nالمبلغ المتبقي المطلوب تسديده: ${money(selected.balance)}\nتاريخ التذكير: ${dateTime(System.currentTimeMillis())}\n\nيرجى تسديد المبلغ المتبقي، وإذا كنت قد سددت مؤخراً فنرجو إبلاغنا لتحديث حسابك. شكراً لتعاونك وثقتك بنا."
                                     openWhatsApp(context, selected.phone, message)
                                 }
                             }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("تذكير واتساب") }
