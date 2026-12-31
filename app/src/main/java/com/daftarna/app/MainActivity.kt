@@ -74,8 +74,10 @@ interface LedgerDao {
     @Query("UPDATE customers SET phone = :phone WHERE id = :customerId") suspend fun updateCustomerPhone(customerId: Long, phone: String)
     @Query("UPDATE customers SET name = :name, phone = :phone WHERE id = :customerId") suspend fun updateCustomer(name: String, phone: String, customerId: Long)
     @Query("DELETE FROM customers WHERE id = :customerId") suspend fun deleteCustomer(customerId: Long)
-    @Query("SELECT * FROM entries WHERE customerId = :customerId ORDER BY createdAt DESC")
+    @Query("SELECT * FROM entries WHERE customerId = :customerId ORDER BY createdAt DESC, id DESC")
     fun observeEntries(customerId: Long): kotlinx.coroutines.flow.Flow<List<LedgerEntry>>
+    @Query("UPDATE entries SET amount = :amount, note = :note WHERE id = :entryId") suspend fun updateEntry(entryId: Long, amount: Long, note: String)
+    @Query("DELETE FROM entries WHERE id = :entryId") suspend fun deleteEntry(entryId: Long)
 }
 
 @Database(entities = [Customer::class, LedgerEntry::class], version = 3, exportSchema = false)
@@ -147,6 +149,12 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
     var editingPhone by remember { mutableStateOf("") }
     var customerMenuId by remember { mutableLongStateOf(0L) }
     var customerMenuExpanded by remember { mutableStateOf(false) }
+    var editEntryDialog by remember { mutableStateOf(false) }
+    var deleteEntryDialog by remember { mutableStateOf(false) }
+    var editingEntryId by remember { mutableLongStateOf(0L) }
+    var editingEntryAmount by remember { mutableStateOf("") }
+    var editingEntryNote by remember { mutableStateOf("") }
+    var editingEntryType by remember { mutableStateOf("DEBT") }
     var error by remember { mutableStateOf("") }
     var voiceTarget by remember { mutableStateOf("command") }
     var pendingVoice by remember { mutableStateOf(false) }
@@ -352,12 +360,62 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                         }
                         Spacer(Modifier.height(12.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("debts" to "الديون", "payments" to "الدفعات", "notes" to "الملاحظات").forEach { (key, label) ->
+                            listOf("debts" to "الديون", "payments" to "الدفعات", "statement" to "كشف الحساب", "notes" to "الملاحظات").forEach { (key, label) ->
                                 FilterChip(selected = detailSection == key, onClick = { detailSection = key }, label = { Text(label) })
                             }
                         }
                         Spacer(Modifier.height(8.dp))
                         when (detailSection) {
+                            "statement" -> {
+                                val chronological = entries.sortedWith(compareBy<LedgerEntry> { it.createdAt }.thenBy { it.id })
+                                var runningBalance = 0L
+                                val statementRows = chronological.map { entry ->
+                                    runningBalance += if (entry.type == "DEBT") entry.amount else -entry.amount
+                                    entry to runningBalance
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("كشف الحساب", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                    Text("الرصيد: " + money(selected.balance), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                OutlinedButton(onClick = {
+                                    if (selected.phone.isBlank()) android.widget.Toast.makeText(context, "أضف رقم واتساب للزبون أولاً.", android.widget.Toast.LENGTH_LONG).show()
+                                    else {
+                                        val lines = chronological.mapIndexed { index, item ->
+                                            val prior = chronological.take(index + 1).sumOf { if (it.type == "DEBT") it.amount else -it.amount }
+                                            "${dateTime(item.createdAt)} | ${if (item.type == "DEBT") "دين +" else "دفعة −"} | ${money(item.amount)} | ملاحظة: ${item.note.ifBlank { "—" }} | الباقي: ${money(prior)}"
+                                        }
+                                        val message = "كشف حساب الزبون: ${selected.name}\n\n" + lines.joinToString("\n") + "\n\nالرصيد الحالي: ${money(selected.balance)}\n\nشكراً لتعاملكم معنا."
+                                        openWhatsApp(context, selected.phone, message)
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("إرسال الكشف بالواتساب") }
+                                Spacer(Modifier.height(6.dp))
+                                if (statementRows.isEmpty()) Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Text("لا توجد حركات مسجلة لهذا الزبون.") }
+                                else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+                                    items(statementRows, key = { it.first.id }) { (entry, balanceAfter) ->
+                                        val isDebt = entry.type == "DEBT"
+                                        Card(shape = RoundedCornerShape(13.dp)) {
+                                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(if (isDebt) "دين  +" else "دفعة  −", color = if (isDebt) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color(0xFF16834A), fontWeight = FontWeight.Bold)
+                                                    Text((if (isDebt) "+" else "−") + money(entry.amount), color = if (isDebt) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color(0xFF16834A), fontWeight = FontWeight.Bold)
+                                                }
+                                                Text("التاريخ والوقت: " + dateTime(entry.createdAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("النوع: " + if (isDebt) "دين" else "دفعة", style = MaterialTheme.typography.bodySmall)
+                                                Text("الملاحظة: " + entry.note.ifBlank { "—" }, style = MaterialTheme.typography.bodySmall)
+                                                Text("الباقي بعد الحركة: " + money(balanceAfter), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                                    TextButton(onClick = { editingEntryId = entry.id; editingEntryAmount = entry.amount.toString(); editingEntryNote = entry.note; editingEntryType = entry.type; editEntryDialog = true }) { Text("تعديل") }
+                                                    TextButton(onClick = { editingEntryId = entry.id; deleteEntryDialog = true }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (statementRows.isNotEmpty() && statementRows.last().second != selected.balance) {
+                                    Text("تنبيه: يوجد اختلاف بين مجموع الحركات والرصيد الحالي. راجع سجل الحركات.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
                             "notes" -> {
                                 LaunchedEffect(selected.id, selected.notes) { customerNotes = selected.notes }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -428,6 +486,29 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                 }
             }) { Text("حذف", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { deleteCustomerDialog = false }) { Text("إلغاء") } }
+        )
+        if (editEntryDialog) AlertDialog(
+            onDismissRequest = { editEntryDialog = false },
+            title = { Text(if (editingEntryType == "DEBT") "تعديل حركة دين" else "تعديل حركة دفعة") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = editingEntryAmount, onValueChange = { editingEntryAmount = it.filter(Char::isDigit) }, label = { Text("المبلغ بالدينار") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(value = editingEntryNote, onValueChange = { editingEntryNote = it }, label = { Text("الملاحظة") }, minLines = 2)
+                }
+            },
+            confirmButton = { TextButton(onClick = {
+                val editedAmount = editingEntryAmount.toLongOrNull()
+                if (editedAmount == null || editedAmount <= 0L) android.widget.Toast.makeText(context, "أدخل مبلغاً صحيحاً أكبر من صفر.", android.widget.Toast.LENGTH_LONG).show()
+                else scope.launch { dao.updateEntry(editingEntryId, editedAmount, editingEntryNote.trim()); editEntryDialog = false }
+            }) { Text("حفظ") } },
+            dismissButton = { TextButton(onClick = { editEntryDialog = false }) { Text("إلغاء") } }
+        )
+        if (deleteEntryDialog) AlertDialog(
+            onDismissRequest = { deleteEntryDialog = false },
+            title = { Text("حذف الحركة") },
+            text = { Text("هل تريد حذف هذه الحركة نهائياً؟ سيتم تحديث كشف الحساب والرصيد تلقائياً.") },
+            confirmButton = { TextButton(onClick = { scope.launch { dao.deleteEntry(editingEntryId); deleteEntryDialog = false } }) { Text("حذف", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { deleteEntryDialog = false }) { Text("إلغاء") } }
         )
         if (payDialog && selected != null) AlertDialog(
             onDismissRequest = { payDialog = false },
