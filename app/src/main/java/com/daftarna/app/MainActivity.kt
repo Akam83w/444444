@@ -1,0 +1,211 @@
+package com.daftarna.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.room.*
+import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { DaftarnaApp(DaftarnaDatabase.get(this)) }
+    }
+}
+
+@Entity(tableName = "customers", indices = [Index(value = ["name"], unique = true)])
+data class Customer(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val createdAt: Long = System.currentTimeMillis())
+
+@Entity(tableName = "entries", foreignKeys = [ForeignKey(entity = Customer::class, parentColumns = ["id"], childColumns = ["customerId"], onDelete = ForeignKey.CASCADE)], indices = [Index("customerId"), Index("createdAt")])
+data class LedgerEntry(@PrimaryKey(autoGenerate = true) val id: Long = 0, val customerId: Long, val amount: Long, val type: String, val note: String = "", val createdAt: Long = System.currentTimeMillis())
+
+data class CustomerBalance(val id: Long, val name: String, val balance: Long)
+
+@Dao
+interface LedgerDao {
+    @Query("""
+        SELECT c.id AS id, c.name AS name,
+        COALESCE(SUM(CASE WHEN e.type = 'DEBT' THEN e.amount ELSE -e.amount END), 0) AS balance
+        FROM customers c LEFT JOIN entries e ON e.customerId = c.id
+        GROUP BY c.id, c.name ORDER BY c.name COLLATE NOCASE
+    """)
+    fun observeCustomers(): kotlinx.coroutines.flow.Flow<List<CustomerBalance>>
+    @Query("SELECT * FROM customers WHERE name = :name COLLATE NOCASE LIMIT 1") suspend fun findByName(name: String): Customer?
+    @Insert suspend fun insertCustomer(customer: Customer): Long
+    @Insert suspend fun insertEntry(entry: LedgerEntry)
+    @Query("SELECT * FROM entries WHERE customerId = :customerId ORDER BY createdAt DESC")
+    fun observeEntries(customerId: Long): kotlinx.coroutines.flow.Flow<List<LedgerEntry>>
+}
+
+@Database(entities = [Customer::class, LedgerEntry::class], version = 1, exportSchema = false)
+abstract class DaftarnaDatabase : RoomDatabase() {
+    abstract fun dao(): LedgerDao
+    companion object {
+        @Volatile private var INSTANCE: DaftarnaDatabase? = null
+        fun get(context: android.content.Context): DaftarnaDatabase = INSTANCE ?: synchronized(this) {
+            INSTANCE ?: Room.databaseBuilder(context.applicationContext, DaftarnaDatabase::class.java, "daftarna.db").build().also { INSTANCE = it }
+        }
+    }
+}
+
+private val iqLocale = Locale("ar", "IQ")
+private fun money(v: Long) = NumberFormat.getIntegerInstance(iqLocale).format(v) + " د.ع"
+private fun dateTime(v: Long): String {
+    val f = SimpleDateFormat("yyyy/MM/dd - hh:mm a", iqLocale)
+    f.timeZone = TimeZone.getTimeZone("Asia/Baghdad")
+    return f.format(Date(v))
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DaftarnaApp(db: DaftarnaDatabase) {
+    val dao = db.dao()
+    val scope = rememberCoroutineScope()
+    val customers by dao.observeCustomers().collectAsState(initial = emptyList())
+    var screen by remember { mutableStateOf("list") }
+    var selectedId by remember { mutableLongStateOf(0L) }
+    var search by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var goods by remember { mutableStateOf("") }
+    var pay by remember { mutableStateOf("") }
+    var payDialog by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val selected = customers.firstOrNull { it.id == selectedId }
+    val entriesFlow = remember(selectedId) { if (selectedId > 0) dao.observeEntries(selectedId) else kotlinx.coroutines.flow.flowOf(emptyList()) }
+    val entries by entriesFlow.collectAsState(initial = emptyList())
+    val filtered = customers.filter { it.name.contains(search.trim(), ignoreCase = true) }
+
+    MaterialTheme(colorScheme = lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF176B55), background = androidx.compose.ui.graphics.Color(0xFFF5F7F5))) {
+        Scaffold(
+            topBar = {
+                CenterAlignedTopAppBar(
+                    title = { Text(if (screen == "new") "تسجيل دين جديد" else if (screen == "detail") "حساب الزبون" else "دفترنا", fontWeight = FontWeight.Bold) },
+                    navigationIcon = { if (screen != "list") IconButton(onClick = { screen = "list" }) { Icon(Icons.Default.ArrowBack, contentDescription = "رجوع") } }
+                )
+            },
+            floatingActionButton = { if (screen == "list") FloatingActionButton(onClick = { name = ""; amount = ""; goods = ""; error = ""; screen = "new" }) { Icon(Icons.Default.Add, contentDescription = "إضافة دين") } }
+        ) { pad ->
+            when (screen) {
+                "list" -> Column(Modifier.fillMaxSize().padding(pad).padding(16.dp)) {
+                    Text("حسابات زبائنك", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("سجّل الديون والدفعات، وكل شيء محفوظ على جهازك.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(14.dp))
+                    OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("ابحث عن اسم الزبون…") }, leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(14.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("الزبائن (" + customers.size + ")", fontWeight = FontWeight.Bold)
+                        Text("إجمالي الديون: " + money(customers.sumOf { it.balance }), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (filtered.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (customers.isEmpty()) "ماكو زبائن بعد. اضغط + لتسجيل أول دين." else "ماكو اسم مطابق للبحث.") }
+                    else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 90.dp)) {
+                        items(filtered, key = { it.id }) { c ->
+                            Card(Modifier.fillMaxWidth().clickable { selectedId = c.id; screen = "detail" }, shape = RoundedCornerShape(15.dp)) {
+                                Row(Modifier.fillMaxWidth().padding(17.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column { Text(c.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium); Text(if (c.balance > 0) "عليه دين" else "حسابه مصفّى", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    Text(money(c.balance), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+                "new" -> Column(Modifier.fillMaxSize().padding(pad).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("اكتب اسم الزبون والمبلغ. التاريخ والوقت ينحفظن تلقائياً.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(name, { name = it; error = "" }, Modifier.fillMaxWidth(), label = { Text("اسم الزبون *") }, placeholder = { Text("مثلاً: محمد أو أبو علي") }, singleLine = true)
+                    customers.filter { name.isNotBlank() && it.name.contains(name, true) }.take(4).forEach { c -> TextButton(onClick = { name = c.name }) { Text("اختيار: " + c.name) } }
+                    OutlinedTextField(amount, { amount = it.filter(Char::isDigit); error = "" }, Modifier.fillMaxWidth(), label = { Text("المبلغ بالدينار العراقي *") }, placeholder = { Text("مثلاً: 5000") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(goods, { goods = it }, Modifier.fillMaxWidth(), label = { Text("الأغراض (اختياري)") }, placeholder = { Text("حليب، شاي، سكر…") }, minLines = 2)
+                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.weight(1f))
+                    Button(onClick = {
+                        val n = name.trim(); val a = amount.toLongOrNull()
+                        if (n.isBlank()) error = "اكتب اسم الزبون."
+                        else if (a == null || a <= 0) error = "اكتب مبلغاً صحيحاً أكبر من صفر."
+                        else scope.launch {
+                            val existing = dao.findByName(n)
+                            val id = existing?.id ?: dao.insertCustomer(Customer(name = n))
+                            dao.insertEntry(LedgerEntry(customerId = id, amount = a, type = "DEBT", note = goods.trim()))
+                            selectedId = id; screen = "detail"
+                        }
+                    }, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(14.dp)) { Text("حفظ الدين", style = MaterialTheme.typography.titleMedium) }
+                }
+                else -> {
+                    if (selected == null) Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) { Text("الزبون غير موجود") }
+                    else Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp)) {
+                        Spacer(Modifier.height(8.dp))
+                        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                            Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                                Text(selected.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text("مجموع الدين الحالي")
+                                Text(money(selected.balance), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = { pay = ""; error = ""; payDialog = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(13.dp)) { Text("+ تسجيل دفعة مستلمة") }
+                        Spacer(Modifier.height(16.dp))
+                        Text("سجل العمليات", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(8.dp))
+                        if (entries.isEmpty()) Text("لا توجد عمليات بعد.")
+                        else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(entries, key = { it.id }) { e ->
+                                Card(shape = RoundedCornerShape(13.dp)) {
+                                    Row(Modifier.fillMaxWidth().padding(13.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(if (e.type == "DEBT") "دين جديد" else "دفعة مستلمة", fontWeight = FontWeight.Bold)
+                                            Text(dateTime(e.createdAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            if (e.note.isNotBlank()) Text(e.note)
+                                        }
+                                        Text((if (e.type == "DEBT") "+" else "−") + money(e.amount), color = if (e.type == "DEBT") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (payDialog && selected != null) AlertDialog(
+            onDismissRequest = { payDialog = false },
+            title = { Text("تسجيل دفعة من " + selected.name) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("الدين الحالي: " + money(selected.balance))
+                    OutlinedTextField(pay, { pay = it.filter(Char::isDigit); error = "" }, label = { Text("المبلغ المستلم بالدينار") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = { TextButton(onClick = {
+                val a = pay.toLongOrNull()
+                when {
+                    a == null || a <= 0 -> error = "أدخل مبلغاً صحيحاً."
+                    a > selected.balance -> error = "الدفعة أكبر من الدين الحالي."
+                    else -> scope.launch { dao.insertEntry(LedgerEntry(customerId = selected.id, amount = a, type = "PAYMENT")); payDialog = false }
+                }
+            }) { Text("تأكيد الدفعة") } },
+            dismissButton = { TextButton(onClick = { payDialog = false }) { Text("إلغاء") } }
+        )
+    }
+}
