@@ -195,6 +195,16 @@ fun DaftarnaApp(db: DaftarnaDatabase) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(onClick = { name = selected.name; phone = ""; amount = ""; goods = ""; error = ""; returnToDetail = true; screen = "new" }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("+ إضافة دين") }
                             OutlinedButton(onClick = { pay = ""; error = ""; payDialog = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("تسجيل دفعة") }
+                            OutlinedButton(onClick = {
+                                if (selected.phone.isBlank()) {
+                                    android.widget.Toast.makeText(context, "أضف رقم واتساب للزبون أولاً من شاشة إضافة دين.", android.widget.Toast.LENGTH_LONG).show()
+                                } else {
+                                    val debtTotal = entries.filter { it.type == "DEBT" }.sumOf { it.amount }
+                                    val paidTotal = entries.filter { it.type == "PAYMENT" }.sumOf { it.amount }
+                                    val message = "عزيزي ${selected.name}، نرسل لك كشفاً مختصراً بحسابك لدى المحل.\\n\\nمجموع الدين: ${money(debtTotal)}\\nمجموع الواصل: ${money(paidTotal)}\\nالمتبقي عليك: ${money(selected.balance)}\\nتاريخ الكشف: ${dateTime(System.currentTimeMillis())}\\n\\nيرجى مراجعة الحساب وإبلاغنا إذا كان لديك أي اختلاف. شكراً لثقتك بنا."
+                                    openWhatsApp(context, selected.phone, message)
+                                }
+                            }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("تذكير واتساب") }
                         }
                         Spacer(Modifier.height(12.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
